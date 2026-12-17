@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Properties;
 
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.XWPFPicture;
 import org.apache.poi.xwpf.usermodel.XWPFRun;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
@@ -21,21 +22,66 @@ public class MarkdownConverter {
         // Do nothing
     }
 
-    public static String processParagraph(XWPFParagraph docxParagraph, Properties props) {
+    public static String processParagraph(XWPFParagraph docxParagraph, String outputDir, Properties props) {
         if (docxParagraph == null || docxParagraph.isEmpty()) {
             logger.info("The 'docxParagraph' argument (XWPFParagraph) is null or empty. Returning an empty string.");
             return "";
         }
 
         StringBuilder mdParagraph = new StringBuilder();
-        mdParagraph.append(mdHeadingConverter(docxParagraph.getStyle(), props));
-        mdParagraph.append(mdEmphasisConverter(docxParagraph));
+
+        mdParagraph.append(paragraphConverter(docxParagraph, outputDir, props));
         mdParagraph.append("  "); // https://www.markdownguide.org/basic-syntax/#line-breaks
         mdParagraph.append(System.lineSeparator());
-        
+
         return mdParagraph.toString();
     }
 
+    private static String paragraphConverter(XWPFParagraph docxParagraph, String outputDir, Properties props) {
+        StringBuilder paragraph = new StringBuilder();
+
+        paragraph.append(mdHeadingConverter(docxParagraph.getStyle(), props));
+
+        for (XWPFRun run : docxParagraph.getRuns()) {
+            List<XWPFPicture> embeddedPictures = run.getEmbeddedPictures();
+
+            if (!embeddedPictures.isEmpty()) {
+                logger.trace("Paragraph has {} embedded picture(s)", embeddedPictures.size());
+                
+                embeddedPictures.forEach(picture -> {
+                    paragraph.append(DocxPictureUtils.processPicture(picture, outputDir));
+                    paragraph.append(System.lineSeparator());
+                });
+            }
+
+            String text = run.text();
+            if (text == null || text.isEmpty()) {
+                continue;
+            }
+
+            String marker = (run.isBold() && run.isItalic()) ? "***"
+                    : (run.isBold() ? "**" : (run.isItalic() ? "*" : ""));
+
+            paragraph.append(marker).append(text).append(marker);
+
+        }
+
+        return paragraph.toString();
+    }
+
+    /**
+     * Converts DOCX heading styles to Markdown heading syntax based on provided
+     * properties.
+     * 
+     * In general, DOCX heading styles are named "Heading1", "Heading2", etc, but
+     * since users can customize styles names, we allow for flexible mapping.
+     *
+     * @param style The DOCX paragraph style.
+     * @param props The properties containing the mapping of DOCX styles to Markdown
+     *              headings.
+     * @return The corresponding Markdown heading syntax or an empty string if no
+     *         match is found.
+     */
     private static String mdHeadingConverter(String style, Properties props) {
         if (style == null || props == null || props.isEmpty()) {
             return "";
@@ -50,23 +96,6 @@ public class MarkdownConverter {
             case String s when s.contains(props.getProperty("md.heading.6")) -> "###### ";
             default -> "";
         };
-    }
-
-    private static String mdEmphasisConverter(XWPFParagraph docxParagraph) {
-        StringBuilder paragraph = new StringBuilder();
-
-        for (XWPFRun run : docxParagraph.getRuns()) {
-            String text = run.text();
-            if (text == null || text.isEmpty()) {
-                //paragraph.append(System.lineSeparator());
-                continue;
-            }
-
-            String marker = (run.isBold() && run.isItalic()) ? "***" : (run.isBold() ? "**" : (run.isItalic() ? "*" : ""));
-
-            paragraph.append(marker).append(text).append(marker);
-        }
-        return paragraph.toString();
     }
 
     public static String processTable(XWPFTable docxTable) {

@@ -33,11 +33,12 @@ public class Main {
             logger.error("Could not load the properties file: {}", e.getMessage());
         }
 
-        DocxParser docxParser = new DocxParser();
-        Path outputPath = Path.of(args[2]);
         try {
-            logger.debug("Will write the results to '{}'", outputPath.toAbsolutePath());
-            Files.writeString(outputPath, docxParser.parse(args[1], props));
+            Path outputPath = Path.of(args[2]).resolve(Path.of(args[1]).getFileName() + ".md");
+            logger.debug("Will write the results to '{}'", outputPath);
+
+            DocxParser docxParser = new DocxParser();            
+            Files.writeString(outputPath, docxParser.parse(args[1], args[2], props));
         } catch (IOException e) {
             logger.error("Could not write the result: {}", e.getMessage());
         }
